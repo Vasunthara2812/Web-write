@@ -1,33 +1,24 @@
-import google.generativeai as genai
+# engine.py
+from google import genai
 import json
 
+client = genai.Client(api_key="AIzaSyCTZeN_c89H25hBPfKUn9KYTANbuvsZSO0")
 
-api_key = ""
-# Configure the generative AI
-genai.configure(api_key=api_key)
+def extract_text_from_image(image_path: str):
+    # Either upload...
+    up = client.files.upload(file=image_path)  # simple Files API upload
+    # ...or skip upload and send bytes as a part (works too):
+    # with open(image_path, "rb") as f:
+    #     img_part = genai.types.Part.from_bytes(f.read(), mime_type="image/png")
 
-def extract_text_from_image(image_path):
-
-    myfile = genai.upload_file(image_path)
-
-    model = genai.GenerativeModel("gemini-1.5-flash")
-    result = model.generate_content(
-        [myfile, "\n\n", "Can you find what text is in this image, And the response need to be in json so that we can able to access it easily."],
+    resp = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[up, "Extract all legible text. Return ONLY JSON: {\"text\":\"...\"}"],
+        config={"response_mime_type": "application/json"}  # forces JSON
     )
-    response_text = result.text
 
-    # Clean the response string
-    if "```json" in response_text:
-        # Extract only the JSON portion
-        cleaned_response = response_text.split("```json")[1].split("```")[0].strip()
-    else:
-        cleaned_response = response_text.strip()
-
-    # Parse the cleaned JSON string
     try:
-        parsed_json = json.loads(cleaned_response)
-        return {"Status": True, "text": parsed_json['text']}
-    except json.JSONDecodeError as e:
-        print("JSON Decode Error:", e)
+        data = json.loads(resp.text)
+        return {"Status": True, "text": data.get("text", "")}
+    except json.JSONDecodeError:
         return {"Status": False, "Message": "Error parsing the JSON response"}
-
